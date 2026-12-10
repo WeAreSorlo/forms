@@ -783,6 +783,13 @@ describe('flexible interactions', () => {
     await waitFor(() => expect(latestValues.blocks).toEqual([]))
   })
 
+  it('names its add button by its addLabel option', () => {
+    render(<Form schema={[{ ...schema[0], options: { ...schema[0].options, addLabel: 'Add action' } }]} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add action' }))
+    expect(screen.getByRole('button', { name: 'Hero' })).toBeTruthy()
+  })
+
   it('shows a layout button for each layout from Add block, handing focus back once one is added', async () => {
     let latestValues: Record<string, any> = {}
 

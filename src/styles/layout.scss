@@ -215,8 +215,11 @@
 /* The field's whole row opens its editor, but for its actions */
 .sorlo-schemabuilder__edit {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--sorlo-size-2, 0.5rem);
+  gap: 0 var(--sorlo-size-2, 0.5rem);
+  min-width: 0;
+  overflow-wrap: anywhere;
   text-align: left;
 
   &::after {

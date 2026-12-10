@@ -116,6 +116,7 @@
     border: var(--sorlo-button-border);
     border-radius: var(--sorlo-button-border-radius);
     padding: var(--sorlo-button-padding);
+    box-shadow: var(--sorlo-button-shadow);
 
     &:hover:not(:disabled) {
       color: var(--sorlo-button-color-hover);
@@ -248,6 +249,7 @@
   .sorlo-button--quiet {
     background: var(--sorlo-button-quiet-background);
     border-color: transparent;
+    box-shadow: none;
 
     &:hover:not(:disabled) {
       background: var(--sorlo-button-quiet-background-hover);

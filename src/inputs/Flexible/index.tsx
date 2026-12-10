@@ -156,6 +156,8 @@ const Component: InputComponent = function () {
 
   const layouts = useMemo(() => layoutsOf(options), [options])
   const choices = [...layouts.values()]
+  // What its add button says, such as Add action, set in code rather than in the schema builder
+  const addLabel = typeof options?.addLabel === 'string' && options.addLabel
   const list = useItems(validateValue)
 
   // With several layouts, Add block shows a button for each
@@ -216,7 +218,7 @@ const Component: InputComponent = function () {
               onClick={() => addBlock(choices[0])}
             >
               <Icon name='plus' />
-              {t('ui.addBlock', { layout: choices[0].label || choices[0].name })}
+              {addLabel || t('ui.addBlock', { layout: choices[0].label || choices[0].name })}
             </button>
           ) : (
             <>
@@ -229,7 +231,7 @@ const Component: InputComponent = function () {
                 onClick={() => setChoosing((old) => !old)}
               >
                 <Icon name='plus' />
-                {t('ui.chooseBlock')}
+                {addLabel || t('ui.chooseBlock')}
               </button>
               {choosing &&
                 choices.map((layout) => (
