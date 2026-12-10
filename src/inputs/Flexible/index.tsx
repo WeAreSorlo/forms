@@ -1,5 +1,6 @@
 import { useFieldContext } from '@/components/Field'
-import Fieldset, { OnValidityChangeCallback, OnValuesChangeCallback } from '@/components/Fieldset'
+import { Icon } from '@/components/Icons'
+import { Item, ItemFields, seedOf, summaryOf, useItems } from '@/components/Items'
 import { t } from '@/i18n'
 import { FieldSchema } from '@/types/fields'
 import {
@@ -19,7 +20,7 @@ import {
 import { createId, validateSchema } from '@/utils/inputs'
 import { validationMessage } from '@/utils/messages'
 import { isEmptyValue, validationError, validationSuccess } from '@/utils/validation'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 
 // A block holds its layout's field values plus _layout, the name of that layout
 type Block = Record<string, any>
@@ -149,190 +150,97 @@ export const renderValue: InputRenderValue = (value, schema) => {
   return <>{formatValue(value, schema)}</>
 }
 
-// A single block, rendered as a group of its layout's fields named by the
-// block's index so nested reports land under paths like 'blocks.0.title'
-function FlexibleBlock({
-  index,
-  layout,
-  block,
-  valid,
-  setBlock,
-  setBlockValid,
-}: {
-  index: number
-  layout: Layout
-  block: Block
-  valid?: boolean
-  setBlock: OnValuesChangeCallback
-  setBlockValid: OnValidityChangeCallback
-}) {
-  const schema = useMemo<Array<FieldSchema>>(() => {
-    return [
-      {
-        type: 'group',
-        name: String(index),
-        label: layout.label || layout.name,
-        options: { fields: layout.fields || [] },
-      },
-    ]
-  }, [index, layout])
-
-  return (
-    <Fieldset
-      schema={schema}
-      values={{ [index]: block }}
-      validity={{ [index]: valid }}
-      onValuesChange={setBlock}
-      onValidityChange={setBlockValid}
-    />
-  )
-}
-
 const Component: InputComponent = function () {
-  const { schema, options, readonly, disabled, value, setValue, setMessages, setValid } = useFieldContext()
+  const { options, readonly, disabled } = useFieldContext()
   const locked = readonly || disabled
 
-  const [blockValidity, setBlockValidity] = useState<Record<string, boolean | undefined>>({})
-
-  // Bumped whenever blocks change position, remounting them so no block keeps another's messages
-  const [version, setVersion] = useState(0)
-
   const layouts = useMemo(() => layoutsOf(options), [options])
-  const blocks: Array<Block> = Array.isArray(value) ? value : []
+  const choices = [...layouts.values()]
+  const list = useItems(validateValue)
 
-  const setBlock: OnValuesChangeCallback = useCallback(
-    (field, block) => {
-      setValue((oldValue: Array<Block>) => {
-        if (!Array.isArray(oldValue)) return oldValue
-        return oldValue.map((oldBlock, index) => (index === Number(field) ? block : oldBlock))
-      })
-    },
-    [setValue],
-  )
-
-  const setBlockValid: OnValidityChangeCallback = useCallback((field, valid) => {
-    setBlockValidity((old) => ({ ...old, [field]: valid }))
-  }, [])
+  // With several layouts, Add block shows a button for each
+  const [choosing, setChoosing] = useState(false)
+  const addRef = useRef<HTMLButtonElement>(null)
 
   const addBlock = (layout: Layout) => {
-    // Seed every field so conditions inside the block resolve against the block first
-    const fields = Object.fromEntries((layout.fields || []).map((field) => [field.name, field.defaultValue]))
-
-    setValue((oldValue: Array<Block>) => [
-      ...(Array.isArray(oldValue) ? oldValue : []),
-      { ...fields, _layout: layout.name },
-    ])
+    list.add({ ...seedOf(layout.fields || []), _layout: layout.name })
+    setChoosing(false)
+    addRef.current?.focus()
   }
-
-  const removeBlock = (index: number) => {
-    setBlockValidity({})
-    setVersion((old) => old + 1)
-    setValue((oldValue: Array<Block>) => (Array.isArray(oldValue) ? oldValue.toSpliced(index, 1) : []))
-  }
-
-  const moveBlock = (index: number, offset: number) => {
-    setBlockValidity({})
-    setVersion((old) => old + 1)
-    setValue((oldValue: Array<Block>) => {
-      const newValue = [...(Array.isArray(oldValue) ? oldValue : [])]
-      const target = index + offset
-
-      // Keep the block within the bounds of the list
-      if (target < 0 || target >= newValue.length) return oldValue
-
-      const [moved] = newValue.splice(index, 1)
-      newValue.splice(target, 0, moved)
-      return newValue
-    })
-  }
-
-  // Validate the blocks' layouts and aggregate the validity of every block
-  const validation = useMemo(() => (value !== undefined ? validateValue(value, schema) : null), [value, schema])
-
-  useEffect(() => {
-    if (!validation) return
-
-    setMessages(validation.messages)
-
-    if (validation.isValid === false || Object.values(blockValidity).some((valid) => valid === false)) {
-      setValid(false)
-    } else if (validation.isValid === true) {
-      setValid(true)
-    }
-  }, [validation, blockValidity, setMessages, setValid])
 
   return (
-    <div className='sorlo-input__flexible'>
-      {blocks.map((block, index) => {
+    <div className='sorlo-input__flexible sorlo-items'>
+      {list.items.map((block, index) => {
         const layout = layouts.get(block?._layout)
+        const number = index + 1
 
         return (
-          <div key={`${version}-${index}`}>
+          <Item
+            key={`${list.version}-${index}`}
+            title={layout ? layout.label || layout.name : t('ui.invalidFieldType')}
+            summary={layout && summaryOf(layout.fields || [], block)}
+            open={list.collapsed.isOpen(index)}
+            onToggle={() => list.collapsed.toggle(index)}
+            index={index}
+            total={list.items.length}
+            locked={locked}
+            labels={{
+              up: t('ui.moveBlockUp', { number }),
+              down: t('ui.moveBlockDown', { number }),
+              remove: t('ui.removeBlock', { number }),
+            }}
+            onMove={(offset) => list.move(index, offset)}
+            onRemove={() => list.remove(index)}
+          >
             {layout && (
-              <FlexibleBlock
+              <ItemFields
                 index={index}
-                layout={layout}
-                block={block}
-                valid={blockValidity[index]}
-                setBlock={setBlock}
-                setBlockValid={setBlockValid}
+                fields={layout.fields || []}
+                item={block}
+                valid={list.validity[index]}
+                setItem={list.setItem}
+                setItemValid={list.setItemValid}
               />
             )}
-            {!layout && <div>{t('ui.invalidFieldType')}</div>}
-            <button
-              className='sorlo-button'
-              type='button'
-              disabled={locked || index === 0}
-              onClick={(event) => {
-                event.preventDefault()
-                moveBlock(index, -1)
-              }}
-            >
-              {t('ui.moveUp')}
-            </button>
-            <button
-              className='sorlo-button'
-              type='button'
-              disabled={locked || index === blocks.length - 1}
-              onClick={(event) => {
-                event.preventDefault()
-                moveBlock(index, 1)
-              }}
-            >
-              {t('ui.moveDown')}
-            </button>
-            <button
-              className='sorlo-button'
-              type='button'
-              disabled={locked}
-              onClick={(event) => {
-                event.preventDefault()
-                removeBlock(index)
-              }}
-            >
-              {t('ui.delete')}
-            </button>
-          </div>
+          </Item>
         )
       })}
-      <div>
-        {[...layouts.values()].map((layout) => {
-          return (
+      {choices.length >= 1 && (
+        <div className='sorlo-add'>
+          {choices.length === 1 ? (
             <button
-              key={layout.name}
-              className='sorlo-button'
+              ref={addRef}
+              className='sorlo-button sorlo-button--quiet'
               type='button'
               disabled={locked}
-              onClick={(event) => {
-                event.preventDefault()
-                addBlock(layout)
-              }}
+              onClick={() => addBlock(choices[0])}
             >
-              {t('ui.addBlock', { layout: layout.label || layout.name })}
+              <Icon name='plus' />
+              {t('ui.addBlock', { layout: choices[0].label || choices[0].name })}
             </button>
-          )
-        })}
-      </div>
+          ) : (
+            <>
+              <button
+                ref={addRef}
+                className='sorlo-button sorlo-button--quiet'
+                type='button'
+                disabled={locked}
+                aria-expanded={choosing}
+                onClick={() => setChoosing((old) => !old)}
+              >
+                <Icon name='plus' />
+                {t('ui.chooseBlock')}
+              </button>
+              {choosing &&
+                choices.map((layout) => (
+                  <button key={layout.name} className='sorlo-button' type='button' onClick={() => addBlock(layout)}>
+                    {layout.label || layout.name}
+                  </button>
+                ))}
+            </>
+          )}
+        </div>
+      )}
     </div>
   )
 }

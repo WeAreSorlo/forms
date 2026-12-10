@@ -110,6 +110,34 @@
   --sorlo-button-danger-border-color: var(--sorlo-color-border);
   --sorlo-button-danger-color-hover: #ffffff;
   --sorlo-button-danger-background-hover: #b91c1c;
+  --sorlo-button-quiet-background: var(--sorlo-color-background-subtle);
+  --sorlo-button-quiet-background-hover: #e5e7eb;
+
+  /* Lists: the schema builder's fields, and the items of repeaters and flexible fields */
+  --sorlo-item-background: var(--sorlo-color-background);
+  --sorlo-item-border: var(--sorlo-size-px) solid #e5e7eb;
+  --sorlo-item-border-radius: var(--sorlo-size-1);
+  --sorlo-item-padding: var(--sorlo-size-1);
+  --sorlo-item-body-padding: var(--sorlo-size-2) 0.625rem;
+  --sorlo-item-gap: 0.375rem;
+  --sorlo-code-font-family: ui-monospace, monospace;
+
+  /* The dashed area around a list's add button */
+  --sorlo-add-border: var(--sorlo-size-px) dashed var(--sorlo-color-border);
+  --sorlo-add-border-radius: 0.375rem;
+  --sorlo-add-padding: 0.875rem;
+
+  /* Icon buttons, which show an edge and a shadow while hovered */
+  --sorlo-icon-button-size: 1.75rem;
+  --sorlo-icon-button-color: inherit;
+  --sorlo-icon-button-color-danger: #b91c1c;
+  --sorlo-icon-button-border-color-hover: var(--sorlo-color-border);
+  --sorlo-icon-button-shadow-hover: 0 1px 1px rgba(0, 0, 0, 0.05);
+
+  /* Badges, such as a field's type in the schema builder */
+  --sorlo-badge-font-size: 0.75rem;
+  --sorlo-badge-color: var(--sorlo-color-muted);
+  --sorlo-badge-background: var(--sorlo-color-background-subtle);
 
   /* Messages list */
   --sorlo-messages-font-family: inherit;

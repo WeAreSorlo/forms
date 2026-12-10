@@ -92,8 +92,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A matrix: its table of cells, which scrolls sideways on its own, then its Add row */
 .sorlo-input__matrix {
-  overflow-x: auto;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sorlo-item-gap, 0.375rem);
 
   table {
     width: 100%;
@@ -106,24 +110,256 @@
     vertical-align: top;
     padding: var(--sorlo-matrix-cell-padding, 0.25rem);
   }
+
+  /* The rows' numbers take only the room they need */
+  th[scope='row'] {
+    width: 1%;
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+
+  /* A row's or column's remove button sits beside its number */
+  th .sorlo-actions {
+    display: inline-flex;
+    vertical-align: middle;
+  }
 }
 
+.sorlo-matrix__table {
+  overflow-x: auto;
+}
+
+/* Icons inside core's controls, at the size of a line of small text */
+.sorlo-icon {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sorlo-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--sorlo-icon-button-size, 1.75rem);
+  height: var(--sorlo-icon-button-size, 1.75rem);
+  padding: 0;
+}
+
+/* An icon beside a button's words */
+.sorlo-button:has(> .sorlo-icon) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sorlo-size-1, 0.25rem);
+}
+
+/* A row's or item's actions, at its end */
+.sorlo-actions {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+}
+
+/* The area holding a list's add button, below its items */
+.sorlo-add {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sorlo-size-1, 0.25rem);
+}
+
+/* The schema builder's fields, each at the width it takes in the form */
 .sorlo-input__schemabuilder {
-  > div:last-child {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sorlo-fieldset-gap, 0.5rem);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sorlo-item-gap, 0.375rem);
+}
+
+.sorlo-schemabuilder__fields {
+  display: flex;
+  flex-wrap: wrap;
+  margin: calc(var(--sorlo-item-gap, 0.375rem) / -2);
+
+  > div {
+    padding: calc(var(--sorlo-item-gap, 0.375rem) / 2);
+  }
+}
+
+.sorlo-schemabuilder__field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sorlo-size-2, 0.5rem);
+  min-height: calc(var(--sorlo-icon-button-size, 1.75rem) + 2 * var(--sorlo-item-padding, 0.25rem));
+
+  > .sorlo-actions {
+    position: relative;
+  }
+}
+
+/* The label, name and badges wrap in a narrow row, keeping the actions at its end */
+.sorlo-schemabuilder__meta {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sorlo-size-1, 0.25rem) var(--sorlo-size-2, 0.5rem);
+  min-width: 0;
+}
+
+/* The field's whole row opens its editor, but for its actions */
+.sorlo-schemabuilder__edit {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sorlo-size-2, 0.5rem);
+  text-align: left;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+}
+
+/* A repeater's or flexible field's items */
+.sorlo-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sorlo-item-gap, 0.375rem);
+}
+
+/* A horizontal repeater's items sit side by side in a row that scrolls, with its add area held at the right edge.
+   Cards leave room for it, so it never covers the first, and the padding gives focus rings room inside the
+   scrolling. */
+.sorlo-items--horizontal {
+  flex-direction: row;
+  align-items: flex-start;
+  overflow-x: auto;
+  padding: var(--sorlo-size-1, 0.25rem);
+  margin: calc(-1 * var(--sorlo-size-1, 0.25rem));
+
+  > .sorlo-item {
+    flex: 0 0 min(100% - 9rem, 20rem);
+    min-width: 0;
   }
 
-  .sorlo-button {
-    text-align: left;
+  /* Flush with the scrolling edge, past the padding, so no card shows beside it */
+  > .sorlo-add {
+    position: sticky;
+    right: calc(-1 * var(--sorlo-size-1, 0.25rem));
+    flex: none;
+    align-self: stretch;
+    align-items: center;
+
+    /* With no items yet it fills the row, as other lists' empty add areas do */
+    &:only-child {
+      flex: 1;
+    }
   }
+}
+
+/* A matrix's Add column sits to the right of its table, and Add row below both */
+.sorlo-matrix__body {
+  display: flex;
+  gap: var(--sorlo-item-gap, 0.375rem);
+
+  > .sorlo-matrix__table {
+    flex: 1;
+    min-width: 0;
+  }
+
+  > .sorlo-add {
+    flex: none;
+    align-items: center;
+  }
+}
+
+/* In a narrow space, Add column goes under the table, leaving the table the whole width */
+@container (max-width: 30rem) {
+  .sorlo-matrix__body {
+    flex-direction: column;
+  }
+}
+
+.sorlo-item__header {
+  display: flex;
+  align-items: center;
+  gap: var(--sorlo-size-2, 0.5rem);
+}
+
+.sorlo-item__toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--sorlo-size-2, 0.5rem);
+  min-width: 0;
+  text-align: left;
+}
+
+.sorlo-item__chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--sorlo-icon-button-size, 1.75rem);
+  height: var(--sorlo-icon-button-size, 1.75rem);
+}
+
+.sorlo-item__summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The field picker: a search, its categories, then a card for each field type */
+.sorlo-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sorlo-size-2, 0.5rem);
+}
+
+.sorlo-picker__categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sorlo-size-1, 0.25rem);
+}
+
+.sorlo-picker__types {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: var(--sorlo-item-gap, 0.375rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sorlo-picker__type {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.125rem;
+  width: 100%;
+  height: 100%;
+  text-align: left;
+}
+
+.sorlo-modal__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sorlo-size-2, 0.5rem);
 }
 
 /* Text only screen readers need, such as the rule a condition's control belongs to. In a wide space a condition's
-   labels are too, as the headings above its rules name their columns. */
+   labels are too, as the headings above its rules name their columns, and so are a matrix's after its first row,
+   whose labels name them. */
 .sorlo-visually-hidden,
-.sorlo-input__conditions-rule > .sorlo-field > .sorlo-label {
+.sorlo-input__conditions-rule > .sorlo-field > .sorlo-label,
+.sorlo-input__matrix tbody tr:not(:first-child) > td > .sorlo-fieldset > div > .sorlo-field > .sorlo-meta {
   position: absolute;
   width: 1px;
   height: 1px;

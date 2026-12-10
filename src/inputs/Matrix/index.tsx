@@ -4,6 +4,8 @@ import Fieldset, {
   OnValidityChangeCallback,
   OnValuesChangeCallback,
 } from '@/components/Fieldset'
+import { Icon, IconButton } from '@/components/Icons'
+import { moved } from '@/components/Items'
 import {
   FieldReportContext,
   FieldReportContextValue,
@@ -427,6 +429,28 @@ const Component: InputComponent = function () {
     [setValue],
   )
 
+  // Positions shift when a row or column moves, so reset the cell feedback, as removing one does
+  const moveRow = useCallback(
+    (index: number, offset: number) => {
+      setCellMessages({})
+      setCellValidity({})
+      setValue((oldValue: Matrix) => (Array.isArray(oldValue) ? moved(oldValue, index, offset) : oldValue))
+    },
+    [setValue],
+  )
+
+  const moveColumn = useCallback(
+    (index: number, offset: number) => {
+      setCellMessages({})
+      setCellValidity({})
+      setValue((oldValue: Matrix) => {
+        if (!Array.isArray(oldValue)) return oldValue
+        return oldValue.map((row) => (Array.isArray(row) ? moved(row, index, offset) : row))
+      })
+    },
+    [setValue],
+  )
+
   const setColumnValue = useCallback(
     (row: number, column: number, columnFieldName: string, columnFieldValue: any) => {
       setValue((oldValue: Matrix) => {
@@ -486,117 +510,138 @@ const Component: InputComponent = function () {
     }
   }, [validation, cellValidity, setMessages, setValid])
 
+  // The table with Add column to its right, then Add row below them, each in an add area as other lists have
+  const showAddColumn = canAddColumn && totalRows > 0
+
   return (
     <div className='sorlo-input__matrix'>
-      <table>
-        <thead>
-          <tr>
-            <td></td>
-            {(value?.[0] || []).map((column: Column, columnIndex: number) => {
-              return (
-                <th key={columnIndex}>
-                  <span>{columnIndex + 1}</span>
-                  {canRemoveColumn && (
-                    <button
-                      className='sorlo-button'
-                      type='button'
-                      disabled={locked}
-                      onClick={(event) => {
-                        event.preventDefault()
-                        removeColumn(columnIndex)
-                      }}
-                    >
-                      {t('ui.removeColumn')}
-                    </button>
-                  )}
-                </th>
-              )
-            })}
-            <td></td>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td></td>
-            {(value?.[0] || []).map((column: Column, columnIndex: number) => {
-              return <td key={columnIndex}></td>
-            })}
-            <td rowSpan={totalRows + 1}>
-              {canAddColumn && totalRows > 0 && (
-                <button
-                  className='sorlo-button'
-                  type='button'
-                  disabled={locked}
-                  onClick={(event) => {
-                    event.preventDefault()
-                    addColumn()
-                  }}
-                >
-                  {t('ui.addColumn')}
-                </button>
-              )}
-            </td>
-          </tr>
-          {(value || []).map((row: Row, rowIndex: number) => {
-            return (
-              <tr key={rowIndex}>
-                <th>
-                  {rowIndex + 1}
-                  {canRemoveRow && (
-                    <button
-                      className='sorlo-button'
-                      type='button'
-                      disabled={locked}
-                      onClick={(event) => {
-                        event.preventDefault()
-                        removeRow(rowIndex)
-                      }}
-                    >
-                      {t('ui.removeRow')}
-                    </button>
-                  )}
-                </th>
-                {row.map((column, columnIndex) => {
+      {totalRows > 0 && (
+        <div className='sorlo-matrix__body'>
+          <div className='sorlo-matrix__table'>
+            <table>
+              <thead>
+                <tr>
+                  <td></td>
+                  {(value?.[0] || []).map((column: Column, columnIndex: number) => {
+                    return (
+                      <th key={columnIndex} scope='col'>
+                        <span>{columnIndex + 1}</span>
+                        {(totalColumns > 1 || canRemoveColumn) && (
+                          <span className='sorlo-actions'>
+                            {totalColumns > 1 && (
+                              <>
+                                <IconButton
+                                  icon='arrowLeft'
+                                  label={t('ui.moveColumnLeft', { column: columnIndex + 1 })}
+                                  disabled={locked || columnIndex === 0}
+                                  onClick={() => moveColumn(columnIndex, -1)}
+                                />
+                                <IconButton
+                                  icon='arrowRight'
+                                  label={t('ui.moveColumnRight', { column: columnIndex + 1 })}
+                                  disabled={locked || columnIndex === totalColumns - 1}
+                                  onClick={() => moveColumn(columnIndex, 1)}
+                                />
+                              </>
+                            )}
+                            {canRemoveColumn && (
+                              <IconButton
+                                icon='trash'
+                                danger
+                                label={t('ui.removeColumn', { column: columnIndex + 1 })}
+                                disabled={locked}
+                                onClick={() => removeColumn(columnIndex)}
+                              />
+                            )}
+                          </span>
+                        )}
+                      </th>
+                    )
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {(value || []).map((row: Row, rowIndex: number) => {
                   return (
-                    <td key={columnIndex}>
-                      <MatrixCell
-                        rowIndex={rowIndex}
-                        columnIndex={columnIndex}
-                        fields={fields}
-                        column={column}
-                        messages={cellMessages[`${rowIndex}-${columnIndex}`]}
-                        validity={cellValidity[`${rowIndex}-${columnIndex}`]}
-                        setColumnValue={setColumnValue}
-                        setColumnMessages={setColumnMessages}
-                        setColumnValidity={setColumnValidity}
-                      />
-                    </td>
+                    <tr key={rowIndex}>
+                      <th scope='row'>
+                        <span>{rowIndex + 1}</span>
+                        {(totalRows > 1 || canRemoveRow) && (
+                          <span className='sorlo-actions'>
+                            {totalRows > 1 && (
+                              <>
+                                <IconButton
+                                  icon='arrowUp'
+                                  label={t('ui.moveRowUp', { row: rowIndex + 1 })}
+                                  disabled={locked || rowIndex === 0}
+                                  onClick={() => moveRow(rowIndex, -1)}
+                                />
+                                <IconButton
+                                  icon='arrowDown'
+                                  label={t('ui.moveRowDown', { row: rowIndex + 1 })}
+                                  disabled={locked || rowIndex === totalRows - 1}
+                                  onClick={() => moveRow(rowIndex, 1)}
+                                />
+                              </>
+                            )}
+                            {canRemoveRow && (
+                              <IconButton
+                                icon='trash'
+                                danger
+                                label={t('ui.removeRow', { row: rowIndex + 1 })}
+                                disabled={locked}
+                                onClick={() => removeRow(rowIndex)}
+                              />
+                            )}
+                          </span>
+                        )}
+                      </th>
+                      {row.map((column, columnIndex) => {
+                        return (
+                          <td key={columnIndex}>
+                            <MatrixCell
+                              rowIndex={rowIndex}
+                              columnIndex={columnIndex}
+                              fields={fields}
+                              column={column}
+                              messages={cellMessages[`${rowIndex}-${columnIndex}`]}
+                              validity={cellValidity[`${rowIndex}-${columnIndex}`]}
+                              setColumnValue={setColumnValue}
+                              setColumnMessages={setColumnMessages}
+                              setColumnValidity={setColumnValidity}
+                            />
+                          </td>
+                        )
+                      })}
+                    </tr>
                   )
                 })}
-              </tr>
-            )
-          })}
-        </tbody>
-        <tfoot>
-          {canAddRow && (
-            <tr>
-              <td colSpan={totalColumns + 2}>
-                <button
-                  className='sorlo-button'
-                  type='button'
-                  disabled={locked}
-                  onClick={(event) => {
-                    event.preventDefault()
-                    addRow()
-                  }}
-                >
-                  {t('ui.addRow')}
-                </button>
-              </td>
-            </tr>
+              </tbody>
+            </table>
+          </div>
+          {showAddColumn && (
+            <div className='sorlo-add'>
+              <button
+                className='sorlo-button sorlo-button--quiet'
+                type='button'
+                disabled={locked}
+                onClick={() => addColumn()}
+              >
+                <Icon name='plus' />
+                {t('ui.addColumn')}
+              </button>
+            </div>
           )}
-        </tfoot>
-      </table>
+        </div>
+      )}
+      {canAddRow && (
+        <div className='sorlo-add'>
+          <button className='sorlo-button sorlo-button--quiet' type='button' disabled={locked} onClick={() => addRow()}>
+            <Icon name='plus' />
+            {t('ui.addRow')}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

@@ -265,7 +265,7 @@ describe('form interactions', () => {
       expect(latestMessages['pets.0.petname']).toEqual(['This field is required.'])
     })
 
-    fireEvent.click(screen.getByText('Remove row'))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove item 1' }))
 
     await waitFor(() => {
       expect(latestMessages['pets.0.petname']).toBeUndefined()
@@ -346,7 +346,7 @@ describe('repeater interactions', () => {
 
     render(<Form schema={plans()} onValuesChange={(values) => (latestValues = values)} />)
 
-    fireEvent.click(screen.getByText('Add row'))
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }))
     fireEvent.change(screen.getByLabelText(/Button label/), { target: { value: 'Buy now' } })
 
     // The untouched plan name is left unset, as in a new flexible block
@@ -363,6 +363,170 @@ describe('repeater interactions', () => {
     render(<Form schema={plans()} values={{ plans: [{ name: 'Pro', button: null }] }} />)
 
     expect(screen.getByLabelText(/Button label/)).toBeTruthy()
+  })
+
+  it('collapses an item to its header, opening every item when the form is checked', async () => {
+    const ref = createRef<FormHandle>()
+    render(<Form ref={ref} schema={plans()} values={{ plans: [{ name: 'Pro' }, { name: 'Team' }] }} />)
+
+    // The header names the item by its number and shows its first text
+    const toggle = screen.getByRole('button', { name: 'Item 1 Pro' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getAllByLabelText<HTMLInputElement>(/Plan name/)[0].closest('[hidden]')).toBeTruthy()
+
+    act(() => {
+      ref.current?.validate()
+    })
+    await waitFor(() => expect(toggle.getAttribute('aria-expanded')).toBe('true'))
+  })
+
+  it('keeps its items within its minimum and maximum', async () => {
+    let latestValues: Record<string, any> = {}
+
+    render(
+      <Form
+        schema={plans({ minimum: 1, maximum: 2 })}
+        values={{ plans: [{ name: 'Pro' }] }}
+        onValuesChange={(values) => (latestValues = values)}
+      />,
+    )
+
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Remove item 1' }).disabled).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }))
+    await waitFor(() => expect(latestValues.plans).toHaveLength(2))
+    expect(screen.queryByRole('button', { name: 'Add item' })).toBeNull()
+
+    // The new item moves above the first, carrying its values with it
+    fireEvent.change(screen.getAllByLabelText(/Plan name/)[1], { target: { value: 'Team' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Move item 2 up' }))
+    await waitFor(() => expect(latestValues.plans.map((plan: any) => plan.name)).toEqual(['Team', 'Pro']))
+  })
+})
+
+describe('horizontal repeater interactions', () => {
+  const stats: Array<FieldSchema> = [
+    {
+      type: 'repeater',
+      name: 'stats',
+      label: 'Stats',
+      options: { direction: 'x', fields: [{ type: 'text', name: 'label', label: 'Label' }] },
+    },
+  ]
+
+  it('shows its items as cards that move left and right, keeping its value a list', async () => {
+    let latestValues: Record<string, any> = {}
+
+    render(
+      <Form
+        schema={stats}
+        values={{ stats: [{ label: 'Visitors' }, { label: 'Orders' }] }}
+        onValuesChange={(values) => (latestValues = values)}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Item 2 Orders' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Move item 2 left' }))
+    await waitFor(() => expect(latestValues.stats).toEqual([{ label: 'Orders' }, { label: 'Visitors' }]))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add item' }))
+    await waitFor(() => expect(latestValues.stats).toHaveLength(3))
+  })
+
+  it('reports its items under their index', async () => {
+    const ref = createRef<FormHandle>()
+    let latestMessages: Record<string, any> = {}
+
+    render(
+      <Form
+        ref={ref}
+        schema={[
+          {
+            ...stats[0],
+            options: { ...stats[0].options, fields: [{ type: 'text', name: 'label', label: 'Label', required: true }] },
+          },
+        ]}
+        values={{ stats: [{ label: 'Visitors' }, { label: '' }] }}
+        onMessagesChange={(messages) => (latestMessages = messages)}
+      />,
+    )
+
+    act(() => {
+      ref.current?.validate()
+    })
+    await waitFor(() => expect(latestMessages['stats.1.label']).toEqual(['This field is required.']))
+  })
+})
+
+describe('matrix interactions', () => {
+  const grid: Array<FieldSchema> = [
+    {
+      type: 'matrix',
+      name: 'grid',
+      label: 'Grid',
+      options: { fields: [{ type: 'text', name: 'cell', label: 'Cell' }] },
+    },
+  ]
+
+  it('adds a column from its header and rows from below it, removing each by its number', async () => {
+    let latestValues: Record<string, any> = {}
+
+    render(<Form schema={grid} onValuesChange={(values) => (latestValues = values)} />)
+
+    // An empty matrix shows only Add row, since a column needs a row to sit in
+    expect(screen.queryByRole('table')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Add row' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add column' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add row' }))
+    await waitFor(() => expect(latestValues.grid).toEqual([[{}], [{}]]))
+
+    fireEvent.change(screen.getAllByLabelText(/Cell/)[1], { target: { value: 'B' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Remove row 1' }))
+    await waitFor(() => expect(latestValues.grid).toEqual([[{ cell: 'B' }]]))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove column 1' }))
+    await waitFor(() => expect(latestValues.grid).toEqual([[]]))
+  })
+
+  it('moves rows up and down and columns left and right, carrying their cells', async () => {
+    let latestValues: Record<string, any> = {}
+    const cells = () => latestValues.grid.map((row: Array<any>) => row.map((cell) => cell.cell))
+
+    render(
+      <Form
+        schema={grid}
+        values={{
+          grid: [
+            [{ cell: 'A1' }, { cell: 'B1' }],
+            [{ cell: 'A2' }, { cell: 'B2' }],
+          ],
+        }}
+        onValuesChange={(values) => (latestValues = values)}
+      />,
+    )
+
+    // The first row can't go up, nor the last column right
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Move row 1 up' }).disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Move column 2 right' }).disabled).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Move row 2 up' }))
+    await waitFor(() =>
+      expect(cells()).toEqual([
+        ['A2', 'B2'],
+        ['A1', 'B1'],
+      ]),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Move column 1 right' }))
+    await waitFor(() =>
+      expect(cells()).toEqual([
+        ['B2', 'A2'],
+        ['B1', 'A1'],
+      ]),
+    )
   })
 })
 
@@ -530,8 +694,11 @@ describe('flexible interactions', () => {
 
     render(<Form schema={schema} onValuesChange={(values) => (latestValues = values)} />)
 
-    fireEvent.click(screen.getByText('Add Hero'))
-    fireEvent.click(screen.getByText('Add Quote'))
+    // With two layouts, Add block offers a button for each
+    for (const layout of ['Hero', 'Quote']) {
+      fireEvent.click(screen.getByRole('button', { name: 'Add block' }))
+      fireEvent.click(screen.getByRole('button', { name: layout }))
+    }
     fireEvent.change(screen.getByLabelText(/Title/), { target: { value: 'Welcome' } })
 
     await waitFor(() => {
@@ -539,10 +706,10 @@ describe('flexible interactions', () => {
     })
 
     // Move the quote above the hero, then delete the hero
-    fireEvent.click(screen.getAllByText('Move up')[1])
+    fireEvent.click(screen.getByRole('button', { name: 'Move block 2 up' }))
     await waitFor(() => expect(latestValues.blocks.map((block: any) => block._layout)).toEqual(['quote', 'hero']))
 
-    fireEvent.click(screen.getAllByText('Delete')[1])
+    fireEvent.click(screen.getByRole('button', { name: 'Remove block 2' }))
     await waitFor(() => expect(latestValues.blocks).toEqual([{ _layout: 'quote' }]))
   })
 
@@ -594,7 +761,7 @@ describe('flexible interactions', () => {
     await waitFor(() => expect(screen.getByText('This field is required.')).toBeTruthy())
 
     // The valid block moves to the top, where the old first block's message must not follow it
-    fireEvent.click(screen.getAllByText('Move up')[1])
+    fireEvent.click(screen.getByRole('button', { name: 'Move block 2 up' }))
     await waitFor(() => expect(screen.getAllByLabelText<HTMLInputElement>(/Title/)[0].value).toBe('Hi'))
     expect(screen.queryByText('This field is required.')).toBeNull()
   })
@@ -612,8 +779,28 @@ describe('flexible interactions', () => {
 
     expect(screen.getByText('Invalid field type.')).toBeTruthy()
 
-    fireEvent.click(screen.getByText('Delete'))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove block 1' }))
     await waitFor(() => expect(latestValues.blocks).toEqual([]))
+  })
+
+  it('shows a layout button for each layout from Add block, handing focus back once one is added', async () => {
+    let latestValues: Record<string, any> = {}
+
+    render(<Form schema={schema} onValuesChange={(values) => (latestValues = values)} />)
+
+    const add = screen.getByRole('button', { name: 'Add block' })
+    expect(screen.queryByRole('button', { name: 'Quote' })).toBeNull()
+
+    fireEvent.click(add)
+    expect(add.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Quote' }))
+
+    await waitFor(() => expect(latestValues.blocks).toEqual([{ _layout: 'quote' }]))
+    expect(add.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(add)
+
+    // The block's header names its layout
+    expect(screen.getByRole('button', { name: 'Quote' }).getAttribute('aria-expanded')).toBe('true')
   })
 })
 
@@ -633,8 +820,10 @@ describe('schema builder interactions', () => {
   // The innermost open editor, since a nested schema builder opens its editor inside its parent's
   const editor = () => within([...document.querySelectorAll<HTMLElement>('dialog[open]')].at(-1)!)
   const save = () => fireEvent.click(editor().getByRole('button', { name: 'Save' }))
-  const createButton = (container: Pick<typeof screen, 'getByText'>, type: string) => {
-    return container.getByText(type, { selector: 'button > strong' })
+  // Opens the picker from a builder's Add field, nested ones inside an editor included, giving the type's card
+  const createButton = (container: Pick<typeof screen, 'getAllByRole'>, type: string) => {
+    fireEvent.click(container.getAllByRole('button', { name: 'Add field' }).at(-1)!)
+    return editor().getByText(type, { selector: 'button > strong' })
   }
 
   it('gives a new field an ID and a name that follows its label', async () => {
@@ -650,6 +839,79 @@ describe('schema builder interactions', () => {
     await waitFor(() => expect(latestValues.fields).toHaveLength(1))
     expect(latestValues.fields[0]).toMatchObject({ type: 'text', name: 'first_name', label: 'First Name' })
     expect(latestValues.fields[0].id).toMatch(/^fld_[0-9a-z]{8}$/)
+  })
+
+  it('picks a field type from Add field by search, category or Enter', async () => {
+    render(<Form schema={schema} />)
+
+    const add = screen.getByRole('button', { name: 'Add field' })
+    fireEvent.click(add)
+    const types = () =>
+      editor()
+        .queryAllByText(/./, { selector: '.sorlo-picker__type > strong' })
+        .map((type) => type.textContent)
+
+    // Types whose name matches come before those whose description does, as a matrix's says repeated
+    fireEvent.change(editor().getByLabelText('Search field types'), { target: { value: 'repea' } })
+    expect(types()).toEqual(['Repeater', 'Matrix'])
+
+    fireEvent.change(editor().getByLabelText('Search field types'), { target: { value: 'nothing like it' } })
+    expect(editor().getByRole('status').textContent).toBe('No field types match.')
+
+    // A category shows only its types
+    fireEvent.change(editor().getByLabelText('Search field types'), { target: { value: '' } })
+    fireEvent.click(editor().getByRole('button', { name: 'Choice' }))
+    expect(editor().getByRole('button', { name: 'Choice' }).getAttribute('aria-pressed')).toBe('true')
+    expect(types()).toContain('Checkbox (Multiple choice)')
+    expect(types()).not.toContain('Text')
+
+    // Enter picks the first type shown, opening its editor
+    fireEvent.change(editor().getByLabelText('Search field types'), { target: { value: 'radio' } })
+    fireEvent.keyDown(editor().getByLabelText('Search field types'), { key: 'Enter' })
+    expect(screen.getByRole('dialog', { name: 'New Radio (Single choice) field' })).toBeTruthy()
+
+    // Cancelling the editor hands focus back to Add field
+    fireEvent.click(editor().getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(add)
+  })
+
+  it('lists fields with their type and badges, and moves and deletes them from their actions', async () => {
+    let latestValues: Record<string, any> = {}
+
+    render(
+      <Form
+        schema={schema}
+        values={{
+          fields: [
+            { id: 'fld_title', type: 'text', name: 'title', label: 'Title', required: true, width: 50 },
+            {
+              id: 'fld_note',
+              type: 'textarea',
+              name: 'note',
+              label: 'Note',
+              conditions: [{ rules: [{ field: 'title', operator: 'equals', value: 'x' }] }],
+            },
+          ],
+        }}
+        onValuesChange={(values) => (latestValues = values)}
+      />,
+    )
+
+    // Each row sits at its field's width, and says its type and whether it's required or conditional
+    const title = screen
+      .getByRole('button', { name: 'Title (title)' })
+      .closest<HTMLElement>('.sorlo-schemabuilder__field')!
+    expect(title.parentElement!.style.width).toBe('50%')
+    expect(within(title).getByText('Text')).toBeTruthy()
+    expect(within(title).getByText('Required')).toBeTruthy()
+    expect(screen.getByText('Conditional')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Move Note up' }))
+    await waitFor(() => expect(latestValues.fields.map((field: FieldSchema) => field.name)).toEqual(['note', 'title']))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Note' }))
+    await waitFor(() => expect(latestValues.fields.map((field: FieldSchema) => field.name)).toEqual(['title']))
   })
 
   it('blocks saving a name that would break dotted paths', async () => {
@@ -702,7 +964,7 @@ describe('schema builder interactions', () => {
     save()
     save()
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Move up' })[1])
+    fireEvent.click(screen.getByRole('button', { name: 'Move Address up' }))
 
     await waitFor(() => {
       expect(latestValues.fields.map(({ id, name }: FieldSchema) => [id, name])).toEqual([
@@ -818,12 +1080,13 @@ describe('schema builder interactions', () => {
       />,
     )
 
-    // Adding a layout rebuilds every layout, the layouts' Add row coming after the conditions'
+    // Adding a layout rebuilds every layout
     fireEvent.click(screen.getByRole('button', { name: 'Blocks (blocks)' }))
-    fireEvent.click(editor().getAllByRole('button', { name: 'Add row' }).at(-1)!)
+    fireEvent.click(editor().getByRole('button', { name: 'Add item' }))
     fireEvent.change(editor().getAllByLabelText(/^Label/)[1], { target: { value: 'Quote' } })
 
-    fireEvent.click(editor().getAllByText('Text', { selector: 'button > strong' })[1])
+    fireEvent.click(editor().getAllByRole('button', { name: 'Add field' })[1])
+    fireEvent.click(editor().getByText('Text', { selector: 'button > strong' }))
     fireEvent.change(editor().getByLabelText(/Field Label/), { target: { value: 'Quote text' } })
     await waitFor(() => expect(editor().getByLabelText<HTMLInputElement>(/Field Name/).value).toBe('quote_text'))
     save()
@@ -931,9 +1194,9 @@ describe('schema builder interactions', () => {
       />,
     )
 
-    // Adding a choice rebuilds every choice from the choices' fields, the choices' Add row coming after the conditions'
+    // Adding a choice rebuilds every choice from the choices' fields
     fireEvent.click(screen.getByRole('button', { name: 'Colour (colour)' }))
-    fireEvent.click(editor().getAllByRole('button', { name: 'Add row' }).at(-1)!)
+    fireEvent.click(editor().getByRole('button', { name: 'Add item' }))
     fireEvent.change(editor().getAllByLabelText(/^Value/)[1], { target: { value: 'red' } })
     save()
 
@@ -1271,19 +1534,22 @@ describe('read-only and disabled fields', () => {
   it.each(['readonly', 'disabled'] as const)("disables a %s container's buttons", (state) => {
     render(<Form schema={page(state)} values={values} />)
 
-    // Including the buttons in the schema builder's closed editors
+    // Including the buttons in the schema builder's closed editors, each by its name
     const buttons = screen.getAllByRole<HTMLButtonElement>('button', { hidden: true })
-    expect(buttons.map((button) => button.textContent)).toEqual(
+    const name = (button: HTMLButtonElement) => button.getAttribute('aria-label') ?? button.textContent
+    expect(buttons.map(name)).toEqual(
       expect.arrayContaining([
-        ...['Add row', 'Remove row', 'Add column', 'Remove column'],
-        ...['Add Quote', 'Move up', 'Move down', 'Delete'],
-        ...['first (first)', 'Save'],
+        ...['Add item', 'Move item 1 up', 'Move item 2 down', 'Remove item 1'],
+        ...['Add row', 'Remove row 1', 'Add column', 'Remove column 1'],
+        ...['Add Quote', 'Move block 2 up', 'Move block 1 down', 'Remove block 1'],
+        ...['first (first)', 'Move second up', 'Delete first', 'Add field', 'Save'],
       ]),
     )
 
-    // Only the editors' Cancel buttons stay enabled, as they change nothing
-    const enabled = buttons.filter((button) => !button.disabled).map((button) => button.textContent)
-    expect(new Set(enabled)).toEqual(new Set(['Cancel']))
+    // Only the editors' Cancel and Close stay enabled, and the items' headers, which show and hide their fields, as
+    // they change nothing
+    const enabled = buttons.filter((button) => !button.disabled && !button.hasAttribute('aria-expanded')).map(name)
+    expect(new Set(enabled)).toEqual(new Set(['Cancel', 'Close']))
   })
 
   it('keeps a read-only boolean from changing', () => {

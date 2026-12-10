@@ -4,6 +4,8 @@ import Fieldset, {
   OnValidityChangeCallback,
   OnValuesChangeCallback,
 } from '@/components/Fieldset'
+import { Icon, IconButton } from '@/components/Icons'
+import { moved } from '@/components/Items'
 import Modal from '@/components/Modal'
 import { FieldReportContext, FieldScopeContext, FormStaticContext, useFormStaticContext } from '@/context/FormProvider'
 import { t } from '@/i18n'
@@ -25,7 +27,7 @@ import { conditionScope, createId, validateInputSchemaFields, validateSchema, va
 import { validationMessage } from '@/utils/messages'
 import { isEmptyValue, validationError, validationSuccess } from '@/utils/validation'
 import isEqual from 'lodash/isEqual.js'
-import { Dispatch, Fragment, createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { Dispatch, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 export const name: InputName = () => 'Schema Builder'
 
@@ -153,8 +155,10 @@ const useEditorSchema = (input: Input, levels: Array<Array<FieldSchema>>) => {
 
 const Component: InputComponent = function () {
   const { inputs } = useFormStaticContext()
-  const { value = [], setValue } = useFieldContext()
+  const { value, setValue } = useFieldContext()
+  const fields: Array<FieldSchema> = Array.isArray(value) ? value : []
 
+  // The inputs a field can be made from, leaving out those with no settings, such as the builder itself
   const inputEntries = useMemo(() => {
     return Object.entries(inputs).filter(([type, input]) => {
       return validateInputSchemaFields(input).length >= 1
@@ -163,48 +167,181 @@ const Component: InputComponent = function () {
 
   return (
     <div className='sorlo-input__schemabuilder'>
-      {/* Edit */}
-      {Array.isArray(value) && value.length > 0 && (
-        <div className='sorlo-fieldset'>
-          {value.map((valueSchema: FieldSchema, valueIndex) => {
-            const isValidType = valueSchema.type in inputs
+      {/* Each field at the width it takes in the form */}
+      {fields.length > 0 && (
+        <div className='sorlo-schemabuilder__fields'>
+          {fields.map((valueSchema: FieldSchema, valueIndex) => {
             const valueInput = inputs[valueSchema.type]
 
             return (
-              <Fragment key={valueIndex}>
-                <div style={{ width: valueSchema.width ? `${valueSchema.width}%` : '100%' }}>
-                  {!isValidType && <div>{t('ui.invalidFieldType')}</div>}
-                  {isValidType && (
-                    <EditValueItem
-                      index={valueIndex}
-                      fields={value}
-                      total={value.length}
-                      input={valueInput}
-                      value={valueSchema}
-                      setValue={setValue}
-                    />
-                  )}
-                </div>
-              </Fragment>
+              <div key={valueIndex} style={{ width: valueSchema.width ? `${valueSchema.width}%` : '100%' }}>
+                {valueInput ? (
+                  <EditValueItem
+                    index={valueIndex}
+                    fields={fields}
+                    total={fields.length}
+                    input={valueInput}
+                    value={valueSchema}
+                    setValue={setValue}
+                  />
+                ) : (
+                  <div className='sorlo-schemabuilder__field'>{t('ui.invalidFieldType')}</div>
+                )}
+              </div>
             )
           })}
         </div>
       )}
 
-      {/* Add new */}
-      <div>
-        {inputEntries.map(([type, input], inputIndex) => {
-          return (
-            <CreateValueItem
-              key={inputIndex}
-              type={type}
-              input={input}
-              fields={Array.isArray(value) ? value : []}
-              setValue={setValue}
-            />
-          )
-        })}
+      <AddField entries={inputEntries} fields={fields} setValue={setValue} />
+    </div>
+  )
+}
+
+// Add field, which opens a picker of the field types, then the editor of the type picked
+function AddField({
+  entries,
+  fields,
+  setValue,
+}: {
+  entries: Array<[string, Input]>
+  fields: Array<FieldSchema>
+  setValue: Dispatch<any>
+}) {
+  const { readonly, disabled } = useFieldContext()
+  const [picking, setPicking] = useState(false)
+  const [type, setType] = useState<string>()
+  const addRef = useRef<HTMLButtonElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const input = entries.find(([entryType]) => entryType === type)?.[1]
+
+  // Once the editor has closed and gone, focus goes back to Add field, which the open dialog wouldn't let it reach
+  const editing = useRef(false)
+  useEffect(() => {
+    if (type) editing.current = true
+    else if (editing.current) {
+      editing.current = false
+      addRef.current?.focus()
+    }
+  }, [type])
+
+  // The picker closes before the editor opens, so each hands focus back to Add field
+  return (
+    <>
+      <div className='sorlo-add'>
+        <button
+          ref={addRef}
+          className='sorlo-button sorlo-button--quiet'
+          type='button'
+          disabled={readonly || disabled}
+          onClick={() => setPicking(true)}
+        >
+          <Icon name='plus' />
+          {t('ui.addField')}
+        </button>
       </div>
+      <Modal
+        open={picking}
+        onOpen={() => searchRef.current?.focus()}
+        onClose={() => setPicking(false)}
+        header={t('ui.addFieldTitle')}
+        closeButton
+      >
+        {picking && (
+          <FieldPicker
+            entries={entries}
+            searchRef={searchRef}
+            onPick={(picked) => {
+              setPicking(false)
+              setType(picked)
+            }}
+          />
+        )}
+      </Modal>
+      {type && input && (
+        <CreateValueItem
+          key={type}
+          type={type}
+          input={input}
+          fields={fields}
+          setValue={setValue}
+          onClose={() => setType(undefined)}
+        />
+      )}
+    </>
+  )
+}
+
+// The field types, searched by name and description and filtered by category, where Enter picks the first shown
+function FieldPicker({
+  entries,
+  searchRef,
+  onPick,
+}: {
+  entries: Array<[string, Input]>
+  searchRef: React.RefObject<HTMLInputElement | null>
+  onPick: (type: string) => void
+}) {
+  const [search, setSearch] = useState('')
+  const [category, setCategory] = useState<string>()
+
+  const categories = [...new Set(entries.map(([, input]) => input.category?.()).filter((name) => name))]
+  // Types whose name matches come before those whose description does
+  const query = search.trim().toLowerCase()
+  const matches = (...texts: Array<string | undefined>) => texts.some((text) => text?.toLowerCase().includes(query))
+  const inCategory = entries.filter(([, input]) => !category || input.category?.() === category)
+  const named = inCategory.filter(([type, input]) => matches(type, input.name?.()))
+  const shown = [...named, ...inCategory.filter((entry) => !named.includes(entry) && matches(entry[1].description?.()))]
+
+  return (
+    <div className='sorlo-picker'>
+      <input
+        ref={searchRef}
+        className='sorlo-input'
+        type='text'
+        aria-label={t('ui.searchFieldTypes')}
+        placeholder={t('ui.searchFieldTypes')}
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && shown[0]) {
+            event.preventDefault()
+            onPick(shown[0][0])
+          }
+        }}
+      />
+      {categories.length > 1 && (
+        <div className='sorlo-picker__categories'>
+          {[undefined, ...categories].map((name) => (
+            <button
+              key={name ?? ''}
+              className='sorlo-chip'
+              type='button'
+              aria-pressed={category === name}
+              onClick={() => setCategory(name)}
+            >
+              {name ?? t('ui.allFieldTypes')}
+            </button>
+          ))}
+        </div>
+      )}
+      {shown.length > 0 ? (
+        <ul className='sorlo-picker__types'>
+          {shown.map(([type, input]) => (
+            <li key={type}>
+              <button className='sorlo-picker__type' type='button' onClick={() => onPick(type)}>
+                {input.icon?.()}
+                <strong>{input.name?.() || type}</strong>
+                <span>{input.description?.()}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className='sorlo-picker__empty' role='status'>
+          {t('ui.noFieldTypes')}
+        </p>
+      )}
     </div>
   )
 }
@@ -214,11 +351,13 @@ function CreateValueItem({
   input,
   fields,
   setValue,
+  onClose,
 }: {
   type: string
   input: Input
   fields: Array<FieldSchema>
   setValue: Dispatch<any>
+  onClose: () => void
 }) {
   // A new field's conditions can test every field in the builder
   const outer = useContext(LevelsContext)
@@ -236,15 +375,12 @@ function CreateValueItem({
   return (
     <LevelsContext.Provider value={levels}>
       <SchemaEditor
+        open
+        onClose={onClose}
         schema={schema}
         onSave={onSave}
-        label={
-          <>
-            <strong>{input?.name?.() || type}</strong>
-            <br />
-            <span>{input?.description?.()}</span>
-          </>
-        }
+        header={t('ui.newField', { type: input.name?.() || type })}
+        description={input.description?.()}
       />
     </LevelsContext.Provider>
   )
@@ -267,6 +403,7 @@ function EditValueItem({
 }) {
   const { readonly, disabled } = useFieldContext()
   const locked = readonly || disabled
+  const [open, setOpen] = useState(false)
 
   // Its conditions can test the fields beside it, but not itself
   const outer = useContext(LevelsContext)
@@ -317,79 +454,85 @@ function EditValueItem({
     [setValue, index, input, value, conditions],
   )
 
-  const onDelete = useCallback(
-    (event: React.MouseEvent<HTMLElement, MouseEvent>) => {
-      event.preventDefault()
-      setValue((old: Array<FieldSchema>) => (old || []).toSpliced(index, 1))
-    },
-    [setValue, index],
-  )
+  const onDelete = useCallback(() => {
+    setValue((old: Array<FieldSchema>) => (old || []).toSpliced(index, 1))
+  }, [setValue, index])
 
   const onMove = useCallback(
-    (offset: number) => {
-      setValue((old: Array<FieldSchema>) => {
-        const newValue = [...(old || [])]
-        const target = index + offset
-
-        // Keep the field within the bounds of the list
-        if (target < 0 || target >= newValue.length) return old
-
-        const [moved] = newValue.splice(index, 1)
-        newValue.splice(target, 0, moved)
-        return newValue
-      })
-    },
+    (offset: number) => setValue((old: Array<FieldSchema>) => moved(old || [], index, offset)),
     [setValue, index],
   )
 
+  const field = value.label || value.name || value.type
+
+  // The row's button opens the editor and stays mounted when it closes, so the browser can return focus to it. Its
+  // name reads as the label, then the name in brackets, such as Title (title).
   return (
     <LevelsContext.Provider value={levels}>
-      <SchemaEditor schema={schema} values={values} onSave={onSave} label={label} />
-      <button
-        className='sorlo-button'
-        type='button'
-        disabled={locked || index === 0}
-        onClick={(event) => {
-          event.preventDefault()
-          onMove(-1)
-        }}
-      >
-        {t('ui.moveUp')}
-      </button>
-      <button
-        className='sorlo-button'
-        type='button'
-        disabled={locked || index === total - 1}
-        onClick={(event) => {
-          event.preventDefault()
-          onMove(1)
-        }}
-      >
-        {t('ui.moveDown')}
-      </button>
-      <button className='sorlo-button sorlo-button--danger' type='button' disabled={locked} onClick={onDelete}>
-        {t('ui.delete')}
-      </button>
+      <div className='sorlo-schemabuilder__field'>
+        <div className='sorlo-schemabuilder__meta'>
+          <button className='sorlo-schemabuilder__edit' type='button' disabled={locked} onClick={() => setOpen(true)}>
+            <strong>{field}</strong>
+            {value.label && value.name && (
+              <>
+                {' '}
+                <code className='sorlo-schemabuilder__name'>
+                  <span className='sorlo-visually-hidden'>(</span>
+                  {value.name}
+                  <span className='sorlo-visually-hidden'>)</span>
+                </code>
+              </>
+            )}
+          </button>
+          <span className='sorlo-badge'>{input.name?.() || value.type}</span>
+          {value.required && <span className='sorlo-badge'>{t('ui.required')}</span>}
+          {!!conditions?.length && <span className='sorlo-badge'>{t('ui.conditional')}</span>}
+        </div>
+        <div className='sorlo-actions'>
+          <IconButton
+            icon='arrowUp'
+            label={t('ui.moveFieldUp', { field })}
+            disabled={locked || index === 0}
+            onClick={() => onMove(-1)}
+          />
+          <IconButton
+            icon='arrowDown'
+            label={t('ui.moveFieldDown', { field })}
+            disabled={locked || index === total - 1}
+            onClick={() => onMove(1)}
+          />
+          <IconButton icon='trash' danger label={t('ui.deleteField', { field })} disabled={locked} onClick={onDelete} />
+        </div>
+      </div>
+      <SchemaEditor
+        open={open}
+        onClose={() => setOpen(false)}
+        schema={schema}
+        values={values}
+        onSave={onSave}
+        header={label}
+        description={input.description?.()}
+      />
     </LevelsContext.Provider>
   )
 }
 
 function SchemaEditor({
-  label,
-  cancelLabel,
-  saveLabel,
+  open,
+  onClose,
+  header,
+  description,
   schema,
   values,
   onSave,
-  onCancel,
 }: {
-  label: string | React.ReactNode
-  saveLabel?: string | React.ReactNode
-  cancelLabel?: string | React.ReactNode
+  open: boolean
+  onClose: () => void
+  header: string
+  description?: string
   schema: Array<FieldSchema>
   values?: Record<string, any>
   onSave: (value: Record<string, any>) => void
-  onCancel?: () => void
 }) {
   const staticContext = useFormStaticContext()
   const { inputs } = staticContext
@@ -398,7 +541,6 @@ function SchemaEditor({
 
   const mergedValues = useMemo(() => withDefaults(schema, values || {}), [schema, values])
 
-  const [open, setOpen] = useState(false)
   const [tempValue, setTempValue] = useState<Record<string, any>>(mergedValues)
   const [tempMessages, setTempMessages] = useState<Record<string, FieldMessages>>({})
   const [tempValidity, setTempValidity] = useState<Record<string, boolean | undefined>>({})
@@ -408,26 +550,20 @@ function SchemaEditor({
     setTempMessages({})
     setTempValidity({})
     setValidationCounter(0)
-    setOpen(false)
     setTempValue(mergedValues)
+    onClose()
   }
 
+  // Start again from the field's values when they change, but not as the editor mounts, which an editor opened at
+  // once does after its fields have filled in what they seed, such as a repeater's first item
+  const synced = useRef(mergedValues)
   useEffect(() => {
-    setTempValue((old) => {
-      if (Object.is(mergedValues, old)) return old
-      return mergedValues
-    })
+    if (Object.is(synced.current, mergedValues)) return
+    synced.current = mergedValues
+    setTempValue(mergedValues)
   }, [mergedValues])
 
-  const handleCancel = (event?: React.MouseEvent<HTMLElement, MouseEvent>) => {
-    if (event) event.preventDefault()
-    closeModal()
-    if (onCancel) onCancel()
-  }
-
-  const handleSave = (event?: React.MouseEvent<HTMLElement, MouseEvent>) => {
-    if (event) event.preventDefault()
-
+  const handleSave = () => {
     // Validate every field, including nested fields, and block the save while any are invalid, asking every field
     // in the editor to show its own messages as a form's validate does
     if (!validateValues(schema, tempValue, inputs, { environment: 'client' }).isValid) {
@@ -465,25 +601,35 @@ function SchemaEditor({
     })
   }, [])
 
-  // The button stays mounted when the editor closes, so the browser can return focus to it
+  // Focus starts in the first field rather than on the close button before it
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const focusFirst = () => bodyRef.current?.querySelector<HTMLElement>('input, select, textarea, button')?.focus()
+
+  // Cancel and Save sit in the footer, so they stay in view while a long editor scrolls
   return (
-    <>
-      <button
-        className='sorlo-button'
-        type='button'
-        disabled={locked}
-        onClick={(event) => {
-          event.preventDefault()
-          setOpen((old) => !old)
-        }}
-      >
-        {label}
-      </button>
-      <Modal open={open} onClose={handleCancel} header={label}>
-        {/* This condition prevents infinite rendering */}
-        {open && (
-          /* The editor's state is temporary, so keep its reports out of the
-             form's messages and evaluate its conditions against its own values */
+    <Modal
+      open={open}
+      onOpen={focusFirst}
+      onClose={closeModal}
+      header={header}
+      closeButton
+      footer={
+        <div className='sorlo-modal__actions'>
+          <button className='sorlo-button' type='button' onClick={closeModal}>
+            {t('ui.cancel')}
+          </button>
+          <button className='sorlo-button sorlo-button--primary' type='button' disabled={locked} onClick={handleSave}>
+            {t('ui.save')}
+          </button>
+        </div>
+      }
+    >
+      {/* This condition prevents infinite rendering */}
+      {open && (
+        <div ref={bodyRef}>
+          {description && <p className='sorlo-modal__description'>{description}</p>}
+          {/* The editor's state is temporary, so keep its reports out of the
+             form's messages and evaluate its conditions against its own values */}
           <FormStaticContext.Provider value={editorContext}>
             <FieldReportContext.Provider value={undefined}>
               <FieldScopeContext.Provider value={editorScopes}>
@@ -499,15 +645,9 @@ function SchemaEditor({
               </FieldScopeContext.Provider>
             </FieldReportContext.Provider>
           </FormStaticContext.Provider>
-        )}
-        <button className='sorlo-button' type='button' onClick={handleCancel}>
-          {cancelLabel || t('ui.cancel')}
-        </button>
-        <button className='sorlo-button sorlo-button--primary' type='button' disabled={locked} onClick={handleSave}>
-          {saveLabel || t('ui.save')}
-        </button>
-      </Modal>
-    </>
+        </div>
+      )}
+    </Modal>
   )
 }
 

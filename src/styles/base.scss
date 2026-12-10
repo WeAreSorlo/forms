@@ -172,16 +172,30 @@
     color: var(--sorlo-instructions-color);
   }
 
+  /* A matrix sits in a card like a list's items, with rules between its cells but none at its edge */
+  .sorlo-matrix__table {
+    background: var(--sorlo-item-background);
+    border: var(--sorlo-item-border);
+    border-radius: var(--sorlo-item-border-radius);
+  }
+
   .sorlo-input__matrix {
-    table,
+    table {
+      border-style: hidden;
+    }
+
     th,
     td {
       border: var(--sorlo-matrix-border);
     }
 
-    th {
-      background: var(--sorlo-matrix-header-background);
+    /* The rows' and columns' numbers, and the corners around them, are a quiet frame */
+    th,
+    thead td {
+      font-size: var(--sorlo-instructions-font-size);
+      font-weight: var(--sorlo-font-weight-normal);
       color: var(--sorlo-matrix-header-color);
+      background: var(--sorlo-matrix-header-background);
     }
   }
 
@@ -228,6 +242,235 @@
   .sorlo-input__conditions-remove {
     background: transparent;
     border-color: transparent;
+  }
+
+  /* Quiet buttons, such as a list's add button, have a fill and no edge */
+  .sorlo-button--quiet {
+    background: var(--sorlo-button-quiet-background);
+    border-color: transparent;
+
+    &:hover:not(:disabled) {
+      background: var(--sorlo-button-quiet-background-hover);
+    }
+  }
+
+  /* Icon buttons show their edge and shadow only while hovered */
+  .sorlo-icon-button {
+    color: var(--sorlo-icon-button-color);
+    background: transparent;
+    border: var(--sorlo-size-px) solid transparent;
+    border-radius: var(--sorlo-item-border-radius);
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      border-color: var(--sorlo-icon-button-border-color-hover);
+      box-shadow: var(--sorlo-icon-button-shadow-hover);
+    }
+
+    &:focus-visible {
+      outline: var(--sorlo-focus-outline);
+      outline-offset: var(--sorlo-focus-outline-offset);
+    }
+
+    &:disabled {
+      opacity: var(--sorlo-disabled-opacity);
+      cursor: default;
+    }
+  }
+
+  .sorlo-icon-button--danger {
+    color: var(--sorlo-icon-button-color-danger);
+  }
+
+  /* Where a pointer can hover, a row's actions show once it's hovered or focused within */
+  @media (hover: hover) {
+    .sorlo-schemabuilder__field,
+    .sorlo-item__header,
+    .sorlo-input__matrix tbody tr,
+    .sorlo-input__matrix thead th {
+      .sorlo-actions {
+        opacity: 0;
+      }
+
+      &:hover .sorlo-actions,
+      &:focus-within .sorlo-actions {
+        opacity: 1;
+      }
+    }
+  }
+
+  .sorlo-badge {
+    font-size: var(--sorlo-badge-font-size);
+    line-height: 1.25;
+    color: var(--sorlo-badge-color);
+    background: var(--sorlo-badge-background);
+    border-radius: 999px;
+    padding: 0.0625rem 0.375rem;
+  }
+
+  .sorlo-add {
+    border: var(--sorlo-add-border);
+    border-radius: var(--sorlo-add-border-radius);
+    padding: var(--sorlo-add-padding);
+  }
+
+  /* Held over a horizontal repeater's cards as they scroll under it, so it needs a fill of its own and less room */
+  .sorlo-items--horizontal > .sorlo-add {
+    background: var(--sorlo-item-background);
+    padding-inline: var(--sorlo-size-2);
+  }
+
+  .sorlo-schemabuilder__field,
+  .sorlo-item {
+    background: var(--sorlo-item-background);
+    border: var(--sorlo-item-border);
+    border-radius: var(--sorlo-item-border-radius);
+  }
+
+  .sorlo-schemabuilder__field {
+    padding: var(--sorlo-item-padding);
+    color: var(--sorlo-color-muted);
+  }
+
+  /* The text buttons that open a field's editor or an item, which read as text */
+  .sorlo-schemabuilder__edit,
+  .sorlo-item__toggle {
+    font: inherit;
+    color: var(--sorlo-color-base);
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: default;
+    }
+  }
+
+  .sorlo-schemabuilder__edit {
+    padding: 0 var(--sorlo-size-2);
+
+    /* The row is the button, so its focus ring goes around the row */
+    &:focus-visible {
+      outline: none;
+
+      &::after {
+        border-radius: var(--sorlo-item-border-radius);
+        outline: var(--sorlo-focus-outline);
+        outline-offset: var(--sorlo-focus-outline-offset);
+      }
+    }
+  }
+
+  .sorlo-schemabuilder__edit strong,
+  .sorlo-item__toggle strong {
+    font-weight: var(--sorlo-font-weight-bold);
+  }
+
+  .sorlo-schemabuilder__name {
+    font-family: var(--sorlo-code-font-family);
+    font-size: var(--sorlo-instructions-font-size);
+    color: var(--sorlo-color-muted);
+  }
+
+  .sorlo-item__header {
+    padding: var(--sorlo-item-padding);
+  }
+
+  .sorlo-item--open > .sorlo-item__header {
+    border-bottom: var(--sorlo-item-border);
+  }
+
+  .sorlo-item__toggle:focus-visible {
+    outline: var(--sorlo-focus-outline);
+    outline-offset: var(--sorlo-focus-outline-offset);
+    border-radius: var(--sorlo-item-border-radius);
+  }
+
+  /* The item's chevron looks like an icon button at rest */
+  .sorlo-item__chevron {
+    border: var(--sorlo-item-border);
+    border-radius: var(--sorlo-item-border-radius);
+    box-shadow: var(--sorlo-icon-button-shadow-hover);
+  }
+
+  .sorlo-item__summary {
+    color: var(--sorlo-color-muted);
+  }
+
+  .sorlo-item__body {
+    padding: var(--sorlo-item-body-padding);
+  }
+
+  /* The field picker's categories, and its cards */
+  .sorlo-chip {
+    font: inherit;
+    font-size: var(--sorlo-badge-font-size);
+    color: inherit;
+    background: transparent;
+    border: var(--sorlo-item-border);
+    border-radius: 999px;
+    padding: 0.125rem 0.625rem;
+    cursor: pointer;
+
+    &[aria-pressed='true'] {
+      color: var(--sorlo-button-primary-color);
+      background: var(--sorlo-button-primary-background);
+      border-color: var(--sorlo-button-primary-border-color);
+    }
+
+    &:focus-visible {
+      outline: var(--sorlo-focus-outline);
+      outline-offset: var(--sorlo-focus-outline-offset);
+    }
+  }
+
+  .sorlo-picker__type {
+    font: inherit;
+    color: inherit;
+    background: var(--sorlo-item-background);
+    border: var(--sorlo-item-border);
+    border-radius: var(--sorlo-item-border-radius);
+    padding: var(--sorlo-size-2) 0.625rem;
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--sorlo-icon-button-border-color-hover);
+      box-shadow: var(--sorlo-icon-button-shadow-hover);
+    }
+
+    &:focus-visible {
+      outline: var(--sorlo-focus-outline);
+      outline-offset: var(--sorlo-focus-outline-offset);
+    }
+
+    strong {
+      font-weight: var(--sorlo-font-weight-bold);
+    }
+
+    span {
+      font-size: var(--sorlo-instructions-font-size);
+      color: var(--sorlo-color-muted);
+    }
+  }
+
+  .sorlo-picker__empty,
+  .sorlo-modal__description {
+    margin: 0;
+    font-size: var(--sorlo-instructions-font-size);
+    color: var(--sorlo-color-muted);
+  }
+
+  .sorlo-modal__description {
+    margin-bottom: var(--sorlo-size-3);
+  }
+
+  .sorlo-modal__header {
+    font-weight: var(--sorlo-font-weight-bold);
+  }
+
+  .sorlo-modal__actions {
+    padding-top: var(--sorlo-size-3);
   }
 
   .sorlo-modal {

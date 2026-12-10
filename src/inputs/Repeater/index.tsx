@@ -1,6 +1,7 @@
 import { useFieldContext } from '@/components/Field'
-import Fieldset, { OnValidityChangeCallback, OnValuesChangeCallback } from '@/components/Fieldset'
-import { FieldPath, FieldReportContext, FieldReportContextValue } from '@/context/FormProvider'
+import { Icon } from '@/components/Icons'
+import { Item, ItemFields, seedOf, summaryOf, useItems } from '@/components/Items'
+import { t } from '@/i18n'
 import { FieldSchema } from '@/types/fields'
 import {
   InputCategory,
@@ -18,11 +19,9 @@ import {
 import { validateSchema } from '@/utils/inputs'
 import { validationMessage } from '@/utils/messages'
 import { isEmptyValue, validationError, validationSuccess } from '@/utils/validation'
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 
-type Column = Record<string, any>
-type Row = Array<Column>
-type Matrix = Array<Row>
+type Row = Array<Record<string, any>>
 
 export const name: InputName = () => 'Repeater'
 
@@ -135,109 +134,77 @@ export const renderValue: InputRenderValue = (value, schema) => {
   return <>{formatValue(value, schema)}</>
 }
 
+// A repeater lists its items as cards, each with its own header and actions: one above another, or side by side
+// in a row that scrolls when it's horizontal
 const Component: InputComponent = function () {
-  const { schema, options, value, setValue, setMessages, setValid } = useFieldContext()
+  const { options, readonly, disabled, value, setValue } = useFieldContext()
+  const locked = readonly || disabled
+  const horizontal = options?.direction === 'x'
 
-  const [childValid, setChildValid] = useState<boolean | undefined>(undefined)
+  const fields: Array<FieldSchema> = useMemo(() => options?.fields || [], [options?.fields])
+  const minimum = Math.max(Number(options?.minimum) || 0, 0)
+  const maximum = Number(options?.maximum) || Infinity
+  const list = useItems(validateValue)
 
-  const isHorizontal = options?.direction === 'x'
-
-  // A repeater is a matrix locked to a single column or a single row
-  const matrixSchema: Array<FieldSchema> = useMemo(() => {
-    const minimum = options?.minimum ?? 0
-    const maximum = options?.maximum ?? null
-
-    return [
-      {
-        name: 'value',
-        type: 'matrix',
-        options: {
-          fields: options?.fields || [],
-          minimumRows: isHorizontal ? 1 : minimum,
-          maximumRows: isHorizontal ? 1 : maximum,
-          minimumColumns: isHorizontal ? minimum : 1,
-          maximumColumns: isHorizontal ? maximum : 1,
-        },
-      },
-    ]
-  }, [options?.fields, options?.minimum, options?.maximum, isHorizontal])
-
-  // Convert the repeated items to and from the matrix format, leaving an
-  // unset value unset so the matrix can seed its own minimum rows
-  const matrixValues = useMemo(() => {
-    if (value === undefined) return {}
-    const items: Row = Array.isArray(value) ? value : []
-    const matrixValue: Matrix = isHorizontal ? [items] : items.map((item) => [item])
-    return { value: matrixValue }
-  }, [value, isHorizontal])
-
-  const onValuesChange: OnValuesChangeCallback = useCallback(
-    (field, matrixValue: Matrix) => {
-      setValue(isHorizontal ? matrixValue[0] || [] : matrixValue.map((row) => row[0]))
-    },
-    [setValue, isHorizontal],
-  )
-
-  const onValidityChange: OnValidityChangeCallback = useCallback((field, valid) => {
-    setChildValid(valid)
-  }, [])
-
-  // Rewrite the internal matrix's paths so nested fields appear as
-  // e.g. 'pets.0.petname' rather than 'pets.value.0.0.petname'
-  const parentReport = useContext(FieldReportContext)
-
-  const childReport = useMemo<FieldReportContextValue | undefined>(() => {
-    if (!parentReport) return undefined
-
-    // Returns null for the internal matrix's own state, which is already
-    // reported by the repeater itself
-    const rewrite = (path: FieldPath): null | FieldPath => {
-      const [name, row, column, ...rest] = path
-
-      // Anything not from the internal matrix passes through untouched
-      if (name !== 'value') return path
-      if (rest.length === 0) return null
-
-      const index = isHorizontal ? column : row
-      return [index, ...rest]
-    }
-
-    return {
-      report: (path, patch) => {
-        const rewritten = rewrite(path)
-        if (rewritten) parentReport.report(rewritten, patch)
-      },
-      resolve: (path) => {
-        const rewritten = rewrite(path)
-        return rewritten ? parentReport.resolve(rewritten) : path
-      },
-    }
-  }, [parentReport, isHorizontal])
-
-  // Validate the item bounds and aggregate the nested matrix's validity
-  const validation = useMemo(() => (value !== undefined ? validateValue(value, schema) : null), [value, schema])
-
+  // Seed the minimum number of items when there is no value yet
   useEffect(() => {
-    if (!validation) return
-
-    setMessages(validation.messages)
-
-    if (validation.isValid === false || childValid === false) {
-      setValid(false)
-    } else if (validation.isValid === true) {
-      setValid(true)
-    }
-  }, [validation, childValid, setMessages, setValid])
+    if (value === undefined && minimum >= 1) setValue(Array.from({ length: minimum }, () => seedOf(fields)))
+  }, [value, minimum, fields, setValue])
 
   return (
-    <FieldReportContext.Provider value={childReport}>
-      <Fieldset
-        schema={matrixSchema}
-        values={matrixValues}
-        onValuesChange={onValuesChange}
-        onValidityChange={onValidityChange}
-      />
-    </FieldReportContext.Provider>
+    <div className={`sorlo-items${horizontal ? ' sorlo-items--horizontal' : ''}`}>
+      {list.items.map((item, index) => {
+        const number = index + 1
+
+        return (
+          <Item
+            key={`${list.version}-${index}`}
+            title={
+              <>
+                <span className='sorlo-visually-hidden'>{t('ui.item')}</span> {number}
+              </>
+            }
+            summary={summaryOf(fields, item)}
+            open={list.collapsed.isOpen(index)}
+            onToggle={() => list.collapsed.toggle(index)}
+            index={index}
+            total={list.items.length}
+            locked={locked}
+            horizontal={horizontal}
+            canRemove={list.items.length > minimum}
+            labels={{
+              up: t(horizontal ? 'ui.moveItemLeft' : 'ui.moveItemUp', { number }),
+              down: t(horizontal ? 'ui.moveItemRight' : 'ui.moveItemDown', { number }),
+              remove: t('ui.removeItem', { number }),
+            }}
+            onMove={(offset) => list.move(index, offset)}
+            onRemove={() => list.remove(index)}
+          >
+            <ItemFields
+              index={index}
+              fields={fields}
+              item={item}
+              valid={list.validity[index]}
+              setItem={list.setItem}
+              setItemValid={list.setItemValid}
+            />
+          </Item>
+        )
+      })}
+      {list.items.length < maximum && (
+        <div className='sorlo-add'>
+          <button
+            className='sorlo-button sorlo-button--quiet'
+            type='button'
+            disabled={locked}
+            onClick={() => list.add(seedOf(fields))}
+          >
+            <Icon name='plus' />
+            {t('ui.addItem')}
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
 

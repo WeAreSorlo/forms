@@ -1,3 +1,4 @@
+import { IconButton } from '@/components/Icons'
 import { t } from '@/i18n'
 import { useCallback, useEffect, useId, useRef } from 'react'
 
@@ -24,20 +25,7 @@ export default function Modal({ open, header, footer, closeButton, onOpen, onClo
 
   // An element, not a component made here, which React would rebuild on every render, losing a focused button
   const close =
-    closeButton === true ? (
-      <button
-        className='sorlo-button'
-        type='button'
-        onClick={(event) => {
-          event.preventDefault()
-          handleClose()
-        }}
-      >
-        {t('ui.close')}
-      </button>
-    ) : (
-      closeButton
-    )
+    closeButton === true ? <IconButton icon='close' label={t('ui.close')} onClick={handleClose} /> : closeButton
 
   // Open dialog with JS api gives us the ::backdrop psuedo element
   // @link https://developer.mozilla.org/en-US/docs/Web/HTML/Element/dialog#open
@@ -69,8 +57,9 @@ export default function Modal({ open, header, footer, closeButton, onOpen, onClo
   return (
     <dialog ref={dialogRef} className='sorlo-modal' aria-labelledby={header ? headerId : undefined}>
       {header && (
-        <div className='sorlo-modal__header' id={headerId}>
-          {header}
+        <div className='sorlo-modal__header'>
+          {/* The title alone names the dialog, without its close button */}
+          <div id={headerId}>{header}</div>
           {close}
         </div>
       )}
