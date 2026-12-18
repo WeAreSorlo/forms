@@ -13,5 +13,5 @@ export function validationMessage(schema: InputSchema, key: string, params?: Rec
     }, override)
   }
 
-  return i18n.t(`validation.${key}`, params)
+  return i18n.t(`validation.${key}`, { ...params, returnObjects: false })
 }
