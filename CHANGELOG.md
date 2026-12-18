@@ -1,5 +1,11 @@
 # @sorlo/forms
 
+## 0.3.0
+
+### Minor Changes
+
+- 94acf9b: Sorlo Forms uses i18next 27, so a site that also uses i18next 27, as the Sorlo CMS's rich text and Markdown fields do, bundles one copy rather than two. Sorlo Forms still keeps its own instance, so a host's instance and its settings are untouched.
+
 ## 0.2.0
 
 ### Minor Changes
